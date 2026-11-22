@@ -1,10 +1,11 @@
-// BFR-002 Cross-repo resolution — verbatim from build-tools resource settings-bootstrap.txt (v7), with one selection line per
+// BFR-002 Cross-repo resolution — verbatim from build-tools resource settings-bootstrap.txt (v9), with one selection line per
 // further first-party plugin by the root election (the MUSTr engine and LibRAGraph's lane rows, which the checks apply)
 pluginManagement {
-    // Two channels (BFR-002): a dev floor resolves from fleet, beta, rc and stable from github (a LAN box's per-account init points it at
-    // fleet's proxy), an exact version from github if held there, else fleet; each first-party plugin is requested of its floor's channel
-    // only, the core by its own election and every other plugin by the root default. No box setting names a channel: where each lives is
-    // a location (libragraph.fleet.url, libragraph.github.url).
+    // Two channels (BFR-002): github, at libragraph.github.url else GitHub Packages; and fleet, an in-house election that exists only on a
+    // box setting libragraph.fleet.url — no default, and this text names no host. With fleet, a dev floor resolves from fleet, beta, rc and
+    // stable from github (a LAN box's per-account init points it at fleet's proxy), an exact version from github if held there, else fleet;
+    // with none, every floor resolves from github, dev its newest. Each first-party plugin is requested of its floor's channel only, the
+    // core by its own election and every other plugin by the root default.
     // A first-party plugin's version: the core the loaded core handed over (libragraph.internal.<name>), else the election in
     // gradle/elections.properties (most specific line; no file or no line: dev) among the versions the records clone names on that floor's
     // channel (read from disk, no channel metadata query), a floor above beta narrowed to those the pm clone's 12-releases record grades
@@ -17,8 +18,9 @@ pluginManagement {
     val elected = settingsDir.resolve("gradle/elections.properties").takeIf { it.isFile }?.readLines().orEmpty().map { it.trim() }.filter { "=" in it && !it.startsWith("#") && !it.startsWith("!") }.associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
     val graded = { coordinate: String, floor: String -> pm.resolve("12-releases/${coordinate.substringAfter(':')}.yaml").takeIf { it.isFile }?.readLines().orEmpty().filter { listOf("beta", "rc", "stable").indexOf(it.substringAfter(':').trim()) >= listOf("beta", "rc", "stable").indexOf(floor) }.map { it.substringBefore(':').trim() } }
     val floor = { coordinate: String -> elected[coordinate] ?: elected[coordinate.substringBefore(':') + ":*"] ?: elected["*"] ?: "dev" }
-    val recorded = { id: String, coordinate: String -> floor(coordinate).let { floor -> if (floor.first().isDigit()) floor else records.resolve("records/maven/$id/$id.gradle.plugin").listFiles().orEmpty().filter { it.resolve(if (floor == "dev") "fleet.json" else "github.json").isFile }.map { it.name }.filter { floor !in listOf("rc", "stable") || it in graded(coordinate, floor) }.maxByOrNull { v -> v.split('.').fold(0L) { a, p -> a * 100_000 + (p.toLongOrNull() ?: 0L) } } } }
-    val channels = { floor: String -> if (floor == "dev") listOf("fleet") else if (floor.first().isDigit()) listOf("github", "fleet") else listOf("github") }
+    val fleet = providers.gradleProperty("libragraph.fleet.url").orNull?.takeIf { it.isNotBlank() }
+    val recorded = { id: String, coordinate: String -> floor(coordinate).let { floor -> if (floor.first().isDigit()) floor else records.resolve("records/maven/$id/$id.gradle.plugin").listFiles().orEmpty().filter { it.resolve(if (floor == "dev" && fleet != null) "fleet.json" else "github.json").isFile }.map { it.name }.filter { floor !in listOf("rc", "stable") || it in graded(coordinate, floor) }.maxByOrNull { v -> v.split('.').fold(0L) { a, p -> a * 100_000 + (p.toLongOrNull() ?: 0L) } } } }
+    val channels = { floor: String -> if (fleet == null) listOf("github") else if (floor == "dev") listOf("fleet") else if (floor.first().isDigit()) listOf("github", "fleet") else listOf("github") }
     val core = channels(floor("com.libragraph:build-tools"))
     val rest = channels(elected["*"] ?: "dev")
     // A channel's credential is its own pair, both set, or none: an empty credential is never sent, and a first-party plugin whose every
@@ -29,8 +31,10 @@ pluginManagement {
     repositories {
         exclusiveContent {
             forRepositories(
-                channel("github", providers.gradleProperty("libragraph.github.url").getOrElse("https://maven.pkg.github.com/libragraph-com/*"), "gpr.user", "gpr.key"),
-                channel("fleet", providers.gradleProperty("libragraph.fleet.url").getOrElse("https://fleet.libragraph.com/releases"), "fleet.user", "fleet.key"),
+                *listOfNotNull(
+                    channel("github", providers.gradleProperty("libragraph.github.url").getOrElse("https://maven.pkg.github.com/libragraph-com/*"), "gpr.user", "gpr.key"),
+                    fleet?.let { channel("fleet", it, "fleet.user", "fleet.key") },
+                ).toTypedArray(),
             )
             filter { includeGroupByRegex("com\\.libragraph(\\..+)?") }
         }
