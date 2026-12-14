@@ -87,7 +87,9 @@ val assertObjectStoreStarts = tasks.register<Exec>("assertObjectStoreStarts") {
     dependsOn(build)
     val script = layout.projectDirectory.file("check-start.sh")
     val dockerfile = layout.projectDirectory.file("Dockerfile")
-    inputs.files(script, dockerfile)
+    // The box's arm64 builder, which built that half of the image and runs it here too: no variant runs under emulation (pm#299).
+    val arm64Builder = providers.gradleProperty("libragraph.container.builder.linux-arm64").map { it.trim() }.orElse("")
+    inputs.files(script, dockerfile, layout.projectDirectory.file("run-native.sh"))
     outputs.upToDateWhen { false }
     timeout.set(Duration.ofSeconds(90))
     doFirst {
@@ -96,7 +98,7 @@ val assertObjectStoreStarts = tasks.register<Exec>("assertObjectStoreStarts") {
         val mcCommit = Regex("ARG MC_COMMIT=(\\S+)").find(dockerfile.asFile.readText())!!.groupValues[1]
         commandLine(
             script.asFile.absolutePath, build.get().localReference, tag, minioCommit, mcCommit,
-            "https://github.com/minio/minio.git", "https://github.com/minio/mc.git",
+            "https://github.com/minio/minio.git", "https://github.com/minio/mc.git", arm64Builder.get(),
         )
     }
 }

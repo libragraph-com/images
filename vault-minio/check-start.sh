@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # assertObjectStoreStarts — the built vault-minio image, driven as the dev vault's cmdb driver drives it
-# (TASK-IMAGES-022VXK AC3, AC4, AC6). Usage: check-start.sh <image-reference> <minio-tag> <minio-commit> <mc-commit> <minio-url> <mc-url>
+# (TASK-IMAGES-022VXK AC3, AC4, AC6). Usage: check-start.sh <image-reference> <minio-tag> <minio-commit> <mc-commit> <minio-url> <mc-url> <arm64-builder>
+# Nothing here runs under emulation: the image's own-platform variant runs on the box's engine, and the arm64 one through run-native.sh, on this
+# engine where it is arm64's, else on the BuildKit builder at <arm64-builder> (empty where the box names none, which is red on another engine).
 # The whole check runs under a 60 s wall-clock cap that fails it (NFR-203); every container it starts is removed on every exit.
 set -u
 
@@ -8,7 +10,10 @@ if [ -z "${CHECK_START_CAPPED:-}" ]; then
     CHECK_START_CAPPED=1 exec timeout --signal=TERM 60 "$0" "$@"
 fi
 
-image="$1"; minio_tag="$2"; minio_commit="$3"; mc_commit="$4"; minio_repo="$5"; mc_repo="$6"
+image="$1"; minio_tag="$2"; minio_commit="$3"; mc_commit="$4"; minio_repo="$5"; mc_repo="$6"; arm64_builder="$7"
+native="$(dirname "$0")/run-native.sh"
+own="$(docker info --format '{{.OSType}}/{{.Architecture}}')" || exit 1
+own="${own/x86_64/amd64}"; own="${own/aarch64/arm64}"
 user="check-user"
 pass="check-pass-$$-secret"
 prefix="vault-minio-check-$$"
@@ -31,7 +36,7 @@ ok() { echo "ok: $*"; }
 start_and_probe() {
     local name="$1"; shift
     containers+=("$name")
-    docker run -d --name "$name" --platform linux/amd64 \
+    docker run -d --name "$name" --platform "$own" \
         -e "MINIO_ROOT_USER=$user" -e "MINIO_ROOT_PASSWORD=$pass" \
         -p 127.0.0.1::9000 "$image" "$@" >/dev/null || return 1
     local port deadline=$((SECONDS + 15)) code=""
@@ -64,8 +69,8 @@ else
     fi
 fi
 
-# AC3 — the arm64 variant reports the pinned tag, commit and platform.
-version="$(docker run --rm --platform linux/arm64 "$image" minio --version 2>&1)"
+# AC3 — the arm64 variant, started on an arm64 host, reports the pinned tag, commit and platform.
+version="$("$native" "$image" linux/arm64 "$arm64_builder" /usr/bin/docker-entrypoint.sh minio --version)" || fail "the arm64 variant did not run on an arm64 host"
 for want in "$minio_tag" "$minio_commit" "linux/arm64"; do
     case "$version" in *"$want"*) ok "arm64 minio --version names $want" ;; *) fail "arm64 minio --version lacks $want: $version" ;; esac
 done
@@ -91,12 +96,12 @@ git -C "$workdir/mc" fetch -q --depth 1 "$mc_repo" "$mc_commit" || fail "could n
 for component in minio mc; do
     commit="$minio_commit"; [ "$component" = mc ] && commit="$mc_commit"
     for file in LICENSE CREDITS go.mod go.sum; do
-        have="$(docker run --rm --platform linux/amd64 --entrypoint cat "$image" "/licenses/$component/$file" | git hash-object --stdin)"
+        have="$(docker run --rm --platform "$own" --entrypoint cat "$image" "/licenses/$component/$file" | git hash-object --stdin)"
         want="$(git -C "$workdir/$component" rev-parse "$commit:$file" 2>/dev/null)"
         if [ -n "$want" ] && [ "$have" = "$want" ]; then ok "/licenses/$component/$file is the blob of $commit"; else fail "/licenses/$component/$file blob '$have' is not the pinned commit's '$want'"; fi
     done
 done
-source_text="$(docker run --rm --platform linux/amd64 --entrypoint cat "$image" /licenses/SOURCE)"
+source_text="$(docker run --rm --platform "$own" --entrypoint cat "$image" /licenses/SOURCE)"
 for want in "${minio_repo%.git}" "${mc_repo%.git}" "$minio_tag" "$minio_commit" "$mc_commit" "go1." "6(d)"; do
     case "$source_text" in *"$want"*) ok "/licenses/SOURCE names $want" ;; *) fail "/licenses/SOURCE lacks $want" ;; esac
 done

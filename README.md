@@ -19,4 +19,5 @@ Boot check `BootChecks.bootsAndAnswersPgIsready`: a container started with only 
 Boot check `BootChecks.bootsAndAnswersHealthLive`: a container started as `server /data` with root credentials answers
 `GET /minio/health/live` 200 on 9000 inside the container. Control: `BootChecks.aBrokenEntrypointFailsTheBoot`. Beside it,
 `assertObjectStoreStarts` (`check-start.sh`) drives the image as the dev vault's driver does: the `mc` reset, the arm64
-variant and the licence files.
+variant and the licence files. The arm64 variant runs on an arm64 host, never under emulation (`run-native.sh`): the box's own engine,
+or the builder that built that half of the image.
