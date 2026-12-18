@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run-native.sh <image-reference> <os/arch> <builder-endpoint> <command words...>
-# Provenance: cloud's gateway2/run-native.sh, taken whole from cloud PR 521 (pm#299); below this line the two are the same file.
+# The same script as the gateway image's run-native.sh: below this line the two are one file, changed together.
 #
 # Run a command of the image's <os/arch> variant on a host of that architecture, never under emulation, and print its stdout.
 #   - the box's own engine is of that architecture: it runs the variant (`docker run`);

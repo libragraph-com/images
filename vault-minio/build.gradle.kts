@@ -87,7 +87,7 @@ val assertObjectStoreStarts = tasks.register<Exec>("assertObjectStoreStarts") {
     dependsOn(build)
     val script = layout.projectDirectory.file("check-start.sh")
     val dockerfile = layout.projectDirectory.file("Dockerfile")
-    // The box's arm64 builder, which built that half of the image and runs it here too: no variant runs under emulation (pm#299).
+    // The box's arm64 builder, which built that half of the image and runs it here too: no variant runs under emulation.
     val arm64Builder = providers.gradleProperty("libragraph.container.builder.linux-arm64").map { it.trim() }.orElse("")
     inputs.files(script, dockerfile, layout.projectDirectory.file("run-native.sh"))
     outputs.upToDateWhen { false }
