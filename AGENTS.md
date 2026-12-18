@@ -53,5 +53,8 @@ build with plain `docker build`.
 ./gradlew publish -Prehearse=<module>-X.Y.Z     # rebuild a tag and assert its bytes reproduce
 ```
 
-Building an image needs `docker buildx` with every declared platform (a foreign one through QEMU binfmt) and the
-engine's containerd image store, which holds a multi-platform image.
+**Each platform of an image is built, and run by a check, on a host of its own architecture**, never under emulation. The box's engine
+takes its own; every other platform is the BuildKit builder's that the box's account names in the Gradle property
+`libragraph.container.builder.<os>-<arch>` (build-tools' publish README, *Native builders*). A box that names none for a declared
+platform is refused, naming the platform and the property, at `release` and at `gate`. The engine needs its containerd image store,
+which holds a multi-platform image.
